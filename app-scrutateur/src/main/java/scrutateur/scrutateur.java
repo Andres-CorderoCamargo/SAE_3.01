@@ -29,7 +29,7 @@ public class scrutateur {
                         break;
 
                     case 2:
-                        System.out.println("[SCRUTATEUR] Génération des clés : à venir.");
+                        EcranGenerationCles.executer(new StockageCles());
                         break;
 
                     case 3:

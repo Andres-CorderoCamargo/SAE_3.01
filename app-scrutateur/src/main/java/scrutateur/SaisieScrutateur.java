@@ -12,7 +12,7 @@ public class SaisieScrutateur {
     public static int afficherMenuEtChoisir() {
         System.out.println("\n=== MENU SCRUTATEUR ===");
         System.out.println("1. Se connecter");
-        System.out.println("2. Générer mes clés (à venir)");
+        System.out.println("2. Générer mes clés");
         System.out.println("3. Envoyer ma clé publique (à venir)");
         System.out.println("0. Quitter");
         System.out.print("Faites votre choix : ");
@@ -50,6 +50,28 @@ public class SaisieScrutateur {
         String login = scanner.nextLine().trim();
         String mdp = lireMotDePasse("Mot de passe : ");
         return new InfosConnexion(login, mdp);
+    }
+
+    /** Identifiant du référendum dont on génère les clés. */
+    public static String demanderIdReferendum() {
+        System.out.println("\n--- GÉNÉRER MES CLÉS ---");
+        System.out.print("Identifiant du référendum : ");
+        return scanner.nextLine().trim();
+    }
+
+    /**
+     * Lit une phrase de passe sans l'afficher, en char[] pour pouvoir
+     * l'effacer de la mémoire après usage (pas de trim : les espaces comptent).
+     */
+    public static char[] demanderSecret(String invite) {
+        Console console = System.console();
+        if (console == null) {
+            System.out.println("(attention : saisie visible, pas de console disponible)");
+            System.out.print(invite);
+            return scanner.nextLine().toCharArray();
+        }
+        char[] lu = console.readPassword(invite);
+        return lu == null ? new char[0] : lu;
     }
 
     /**
