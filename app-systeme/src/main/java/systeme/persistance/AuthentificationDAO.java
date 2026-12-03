@@ -312,6 +312,44 @@ public class AuthentificationDAO {
         }
     }
         /**
+     * Enregistre la cle publique d'un referendum, au format p:g:h hexadecimal.
+     * Reserve au scrutateur : c'est a l'appelant d'avoir verifie le role.
+     */
+    public static String attribuerClePublique(String idReferendum, String idScrutateur,
+                                              String clePublique) throws SQLException {
+
+        if (idReferendum == null || idReferendum.trim().isEmpty() || idReferendum.length() > 5) {
+            return "Identifiant referendum invalide : 5 caracteres maximum";
+        }
+        if (idScrutateur == null || idScrutateur.trim().isEmpty() || idScrutateur.length() > 5) {
+            return "Identifiant scrutateur invalide : 5 caracteres maximum";
+        }
+        if (clePublique == null || clePublique.trim().isEmpty()) {
+            return "Cle publique vide";
+        }
+        if (clePublique.length() > 4000) {
+            return "Cle publique trop longue : 4000 caracteres maximum";
+        }
+
+        Connection cx = BaseDeDonnees.ouvrir();
+        try {
+            CallableStatement proc = cx.prepareCall(
+                "{ call attribuerClePublique(?, ?, ?, ?) }");
+            proc.setString(1, idReferendum);
+            proc.setString(2, idScrutateur);
+            proc.setString(3, clePublique);
+            proc.registerOutParameter(4, Types.VARCHAR);
+            proc.execute();
+
+            String message = proc.getString(4);
+            proc.close();
+            return message;
+
+        } finally {
+            cx.close();
+        }
+    }
+        /**
      * Lance un referendum
      * Reserve a l'organisateur : c'est a l'appelant d'avoir verifie le role.
      */
