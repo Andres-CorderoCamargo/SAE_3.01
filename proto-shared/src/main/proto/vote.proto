@@ -80,6 +80,7 @@ message ClientMessage {
     InscrireElecteurRequest inscrire_electeur_request = 8;
     LancerReferendumRequest lancer_referendum_request = 9;
     CloturerReferendumRequest cloturer_referendum_request = 10;
+    AttribuerClePubliqueRequest attribuer_cle_request = 11;
   }
 }
 
@@ -144,6 +145,17 @@ message CloturerReferendumRequest {
 }
 
 message CloturerReferendumResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message AttribuerClePubliqueRequest {
+  string referendum_id = 1;
+  string cle_publique = 2;   // format p:g:h en hexadecimal
+  string jeton_session = 3;
+}
+
+message AttribuerClePubliqueResponse {
   bool success = 1;
   string message = 2;
 }
