@@ -100,8 +100,12 @@ public class systeme {
                     } else if (clientMsg.hasLancerReferendumRequest()) {
                         traiterLancement(clientMsg.getLancerReferendumRequest(), s);
 
-                    } else if (clientMsg.hasCloturerReferendumRequest()) {
+                                      } else if (clientMsg.hasCloturerReferendumRequest()) {
                         traiterCloture(clientMsg.getCloturerReferendumRequest(), s);
+
+                    } else if (clientMsg.hasAttribuerCleRequest()) {
+                        traiterAttributionCle(clientMsg.getAttribuerCleRequest(), s);
+
                     } else {
                         System.out.println("[SERVEUR] Type de message inconnu ou non géré.");
                     }
@@ -430,36 +434,46 @@ public class systeme {
         response.writeDelimitedTo(socket.getOutputStream());
         socket.getOutputStream().flush();
     }
-    private static AttribuerClePubliqueResponse traiterAttributionCle(
-            AttribuerClePubliqueRequest requete) {
+    private static void traiterAttributionCle(AttribuerClePubliqueRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Dépôt de clé publique pour : " + request.getReferendumId());
 
-        String jeton = requete.getJetonSession();
-        Connecte connecte = sessions.get(jeton);
+        String idReferendum = request.getReferendumId().trim();
+        String clePublique = request.getClePublique().trim();
+
+        boolean success;
+        String message;
+
+        Connecte connecte = sessions.get(request.getJetonSession());
 
         if (connecte == null || !connecte.role.equals("SCRUTATEUR")) {
-            return AttribuerClePubliqueResponse.newBuilder()
-                    .setSuccess(false)
-                    .setMessage("Action réservée au scrutateur. Connectez-vous d'abord.")
-                    .build();
+            success = false;
+            message = "Action réservée au scrutateur. Connectez-vous d'abord.";
+            System.out.println("[SERVEUR] Dépôt de clé refusé : pas scrutateur");
+
+        } else if (idReferendum.isEmpty() || clePublique.isEmpty()) {
+            success = false;
+            message = "Échec : tous les champs sont obligatoires.";
+        } else {
+            try {
+                // L'identifiant vient de la session, jamais de la requête :
+                // un client ne peut pas deposer une cle au nom d'un autre.
+                message = AuthentificationDAO.attribuerClePublique(
+                        idReferendum, connecte.idUtilisateur, clePublique);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
         }
 
-        try {
-            String message = AuthentificationDAO.attribuerClePublique(
-                    requete.getReferendumId(),
-                    connecte.idUtilisateur,
-                    requete.getClePublique());
+        AttribuerClePubliqueResponse response = AttribuerClePubliqueResponse.newBuilder()
+                .setSuccess(success)
+                .setMessage(message)
+                .build();
 
-            return AttribuerClePubliqueResponse.newBuilder()
-                    .setSuccess(message.equals("OK"))
-                    .setMessage(message)
-                    .build();
-
-        } catch (SQLException e) {
-            System.err.println("[SERVEUR] Erreur SQL : " + e.getMessage());
-            return AttribuerClePubliqueResponse.newBuilder()
-                    .setSuccess(false)
-                    .setMessage("Erreur serveur")
-                    .build();
-        }
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
     }
 }
