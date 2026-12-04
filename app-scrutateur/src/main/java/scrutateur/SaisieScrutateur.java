@@ -13,7 +13,7 @@ public class SaisieScrutateur {
         System.out.println("\n=== MENU SCRUTATEUR ===");
         System.out.println("1. Se connecter");
         System.out.println("2. Générer mes clés");
-        System.out.println("3. Envoyer ma clé publique (à venir)");
+        System.out.println("3. Envoyer ma clé publique");
         System.out.println("0. Quitter");
         System.out.print("Faites votre choix : ");
         try {

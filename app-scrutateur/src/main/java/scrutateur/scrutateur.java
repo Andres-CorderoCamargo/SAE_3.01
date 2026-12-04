@@ -33,7 +33,7 @@ public class scrutateur {
                         break;
 
                     case 3:
-                        System.out.println("[SCRUTATEUR] Envoi de la clé publique : à venir.");
+                        EcranEnvoiClePublique.executer(socket, new StockageCles());
                         break;
 
                     case 0:

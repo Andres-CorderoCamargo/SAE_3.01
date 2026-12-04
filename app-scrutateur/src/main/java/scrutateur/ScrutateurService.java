@@ -3,6 +3,8 @@ package scrutateur;
 import com.g3.vote.proto.ClientMessage;
 import com.g3.vote.proto.LoginRequest;
 import com.g3.vote.proto.LoginResponse;
+import com.g3.vote.proto.AttribuerClePubliqueRequest;
+import com.g3.vote.proto.AttribuerClePubliqueResponse;
 
 import java.io.IOException;
 import java.net.Socket;
@@ -26,6 +28,7 @@ public class ScrutateurService {
 
             ClientMessage clientMsg = ClientMessage.newBuilder()
                     .setLoginRequest(request)
+                    .setLoginRequest(request)
                     .build();
 
             clientMsg.writeDelimitedTo(socket.getOutputStream());
@@ -46,6 +49,35 @@ public class ScrutateurService {
 
             jetonSession = response.getJetonSession();
             return "Connecté en tant que SCRUTATEUR";
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return "Erreur réseau";
+        }
+    }
+    public static String envoyerClePublique(Socket socket, String idReferendum,
+                                            String clePublique) {
+        try {
+            AttribuerClePubliqueRequest request = AttribuerClePubliqueRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setClePublique(clePublique)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setAttribuerCleRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            AttribuerClePubliqueResponse response =
+                    AttribuerClePubliqueResponse.parseDelimitedFrom(socket.getInputStream());
+
+            if (response == null) {
+                return "Réponse vide du serveur";
+            }
+            return response.getMessage();
 
         } catch (IOException e) {
             System.err.println("Erreur réseau/flux : " + e.getMessage());
