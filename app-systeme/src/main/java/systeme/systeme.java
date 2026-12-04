@@ -430,4 +430,36 @@ public class systeme {
         response.writeDelimitedTo(socket.getOutputStream());
         socket.getOutputStream().flush();
     }
+    private static AttribuerClePubliqueResponse traiterAttributionCle(
+            AttribuerClePubliqueRequest requete) {
+
+        String jeton = requete.getJetonSession();
+        Connecte connecte = sessions.get(jeton);
+
+        if (connecte == null || !connecte.role.equals("SCRUTATEUR")) {
+            return AttribuerClePubliqueResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Action réservée au scrutateur. Connectez-vous d'abord.")
+                    .build();
+        }
+
+        try {
+            String message = AuthentificationDAO.attribuerClePublique(
+                    requete.getReferendumId(),
+                    connecte.idUtilisateur,
+                    requete.getClePublique());
+
+            return AttribuerClePubliqueResponse.newBuilder()
+                    .setSuccess(message.equals("OK"))
+                    .setMessage(message)
+                    .build();
+
+        } catch (SQLException e) {
+            System.err.println("[SERVEUR] Erreur SQL : " + e.getMessage());
+            return AttribuerClePubliqueResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Erreur serveur")
+                    .build();
+        }
+    }
 }
