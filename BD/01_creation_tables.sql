@@ -2,6 +2,9 @@
 -- Creation des tables sous Oracle (iSQL*Plus)
 
 
+DROP TABLE TotauxChiffres CASCADE CONSTRAINT;
+DROP TABLE Bulletins CASCADE CONSTRAINT;
+DROP TABLE ClesReferendum CASCADE CONSTRAINT;
 DROP TABLE Inscriptions CASCADE CONSTRAINT;
 DROP TABLE Referendums CASCADE CONSTRAINT;
 DROP TABLE Electeurs CASCADE CONSTRAINT;
@@ -101,3 +104,17 @@ CREATE TABLE Bulletins
  bulletinV RAW(2000) NOT NULL,
  CONSTRAINT pk_Bulletins PRIMARY KEY (idBulletin),
  CONSTRAINT fk_Bulletins_idReferendum FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum));
+
+-- ---------------------------------------------------------------------
+-- TotauxChiffres : a la cloture, tous les bulletins d'un referendum sont
+-- multiplies entre eux (propriete homomorphe d'ElGamal). On range ici le
+-- seul chiffre obtenu, celui du total, que le scrutateur dechiffrera.
+-- nbBulletins sert de borne pour le dechiffrement.
+-- ---------------------------------------------------------------------
+CREATE TABLE TotauxChiffres
+(idReferendum VARCHAR(5),
+ totalU RAW(2000) NOT NULL,
+ totalV RAW(2000) NOT NULL,
+ nbBulletins NUMBER NOT NULL,
+ CONSTRAINT pk_TotauxChiffres PRIMARY KEY (idReferendum),
+ CONSTRAINT fk_TotauxChiffres_idReferendum FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum));

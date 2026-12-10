@@ -424,6 +424,17 @@ public class systeme {
                 message = "Erreur base de données";
                 System.err.println("[SERVEUR] " + e.getMessage());
             }
+
+            // Clôture réussie : on agrège tous les bulletins en un seul total chiffré
+            if (success) {
+                try {
+                    message = Depouillement.agregerALaCloture(idReferendum);
+                } catch (SQLException e) {
+                    message = "Referendum cloture, mais agregation impossible";
+                    System.err.println("[SERVEUR] Agrégation : " + e.getMessage());
+                }
+                System.out.println("[SERVEUR] " + message);
+            }
         }
 
         CloturerReferendumResponse response = CloturerReferendumResponse.newBuilder()
