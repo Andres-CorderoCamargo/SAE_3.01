@@ -6,10 +6,14 @@ option java_package = "com.g3.vote.proto";
 option java_multiple_files = true;
 
 
-message PublicKeyRequest {}
+message PublicKeyRequest {
+  string referendum_id = 1;
+}
 
 message PublicKeyResponse {
-  string public_key = 1;
+  string public_key = 1;   // format p:g:h en hexadecimal
+  bool success = 2;
+  string message = 3;
 }
 
 
@@ -20,6 +24,7 @@ message VoteRequest {
   string referendum_id = 3;
   bytes bulletin_u = 4;   // g^r
   bytes bulletin_v = 5;   // h^r * g^vote
+  string jeton_session = 6;
 }
 
 message VoteResponse {

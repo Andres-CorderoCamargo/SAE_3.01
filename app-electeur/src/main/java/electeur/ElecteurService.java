@@ -232,6 +232,21 @@ public class ElecteurService {
             return "Erreur réseau";
         }
     }
+    public static PublicKeyResponse demanderClePublique(Socket socket, String referendumId)
+            throws IOException {
+        ClientMessage.newBuilder()
+                .setPublicKeyRequest(PublicKeyRequest.newBuilder().setReferendumId(referendumId))
+                .build()
+                .writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+
+        PublicKeyResponse response = PublicKeyResponse.parseDelimitedFrom(socket.getInputStream());
+        if (response == null) {
+            throw new IOException("Réponse vide du serveur");
+        }
+        return response;
+    }
+
     public static VoteResponse voter(Socket socket, String electeurId, String referendumId,
                                      byte[] bulletinU, byte[] bulletinV) {
         try {
@@ -239,6 +254,7 @@ public class ElecteurService {
             VoteRequest request = VoteRequest.newBuilder()
                     .setElecteurId(electeurId)
                     .setReferendumId(referendumId)
+                    .setJetonSession(jetonSession)
                     .setBulletinU(ByteString.copyFrom(bulletinU))
                     .setBulletinV(ByteString.copyFrom(bulletinV))
                     .build();

@@ -235,9 +235,19 @@ public class systeme {
     }
 
     private static void traiterVote(VoteRequest request, Socket socket) throws IOException {
-        System.out.println("[SERVEUR] Réception d'un bulletin de vote pour l'électeur : " + request.getElecteurId());
+        VoteResponse response;
+        Connecte c = sessions.get(request.getJetonSession());
 
-        VoteResponse response = new VoteTraitement(VoteDAO::enregistrer).traiter(request);
+        if (c == null || !"ELECTEUR".equals(c.role)) {
+            response = VoteResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Connectez-vous en tant qu'électeur pour voter.")
+                    .build();
+        } else {
+            // L'identité vient de la session, jamais de ce que le client déclare
+            VoteRequest sure = request.toBuilder().setElecteurId(c.idUtilisateur).build();
+            response = new VoteTraitement(VoteDAO::enregistrer).traiter(sure);
+        }
 
         System.out.println("[SERVEUR] Réponse au vote : " + response.getMessage());
         response.writeDelimitedTo(socket.getOutputStream());
@@ -245,9 +255,20 @@ public class systeme {
     }
 
     private static void traiterPublicKey(PublicKeyRequest request, Socket socket) throws IOException {
-        System.out.println("[SERVEUR] Demande de clé publique reçue.");
-
-        // TODO: Envoyer la PublicKeyResponse
+        PublicKeyResponse.Builder response = PublicKeyResponse.newBuilder();
+        try {
+            String cle = AuthentificationDAO.obtenirClePublique(request.getReferendumId().trim());
+            if (cle == null) {
+                response.setMessage("Aucune clé publique pour ce référendum.");
+            } else {
+                response.setSuccess(true).setPublicKey(cle);
+            }
+        } catch (SQLException e) {
+            response.setMessage("Erreur base de données");
+            System.err.println("[SERVEUR] " + e.getMessage());
+        }
+        response.build().writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
     }
 
     private static void traiterSuppression(DeleteElecteurRequest request, Socket socket) throws IOException {
