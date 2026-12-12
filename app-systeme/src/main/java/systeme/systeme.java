@@ -3,6 +3,7 @@ package systeme;
 import com.g3.vote.proto.*;
 import systeme.persistance.AuthentificationDAO;
 import systeme.persistance.VoteDAO;
+import systeme.persistance.DepouillementDAO;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -105,7 +106,10 @@ public class systeme {
 
                     } else if (clientMsg.hasAttribuerCleRequest()) {
                         traiterAttributionCle(clientMsg.getAttribuerCleRequest(), s);
-
+                    }else if (clientMsg.hasRecupererAgregatRequest()) {
+                        traiterAgregat(clientMsg.getRecupererAgregatRequest(), s);
+                    }else if (clientMsg.hasPublierResultatRequest()) {
+                        traiterPublication(clientMsg.getPublierResultatRequest(), s);
                     } else {
                         System.out.println("[SERVEUR] Type de message inconnu ou non géré.");
                     }
@@ -473,6 +477,36 @@ public class systeme {
                 .setMessage(message)
                 .build();
 
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+
+
+    private static String idScrutateur(String jeton) {
+        Connecte c = sessions.get(jeton);
+        return c != null && c.role.equals("SCRUTATEUR") ? c.idUtilisateur : null;
+    }
+
+    private static void traiterAgregat(RecupererAgregatRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Agrégat demandé pour : " + request.getReferendumId());
+
+        RecupererAgregatResponse response = new DepouillementTraitement(new DepouillementDAO())
+                .agregat(request, idScrutateur(request.getJetonSession()));
+
+        System.out.println("[SERVEUR] Réponse : " + response.getMessage());
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+
+    private static void traiterPublication(PublierResultatRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Publication demandée pour : " + request.getReferendumId());
+
+        PublierResultatResponse response = new DepouillementTraitement(new DepouillementDAO())
+                .publier(request, idScrutateur(request.getJetonSession()));
+
+        System.out.println("[SERVEUR] Réponse : " + response.getMessage());
         response.writeDelimitedTo(socket.getOutputStream());
         socket.getOutputStream().flush();
     }

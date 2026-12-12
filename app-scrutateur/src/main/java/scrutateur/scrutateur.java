@@ -35,6 +35,9 @@ public class scrutateur {
                     case 3:
                         EcranEnvoiClePublique.executer(socket, new StockageCles());
                         break;
+                    case 4 :
+                        EcranPublicationResultat.executer(socket, new StockageCles());
+                        break;
 
                     case 0:
                         continuer = false;
