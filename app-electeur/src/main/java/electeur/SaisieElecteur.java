@@ -58,7 +58,7 @@ public class SaisieElecteur {
         System.out.println("\n=== MENU PRINCIPAL ÉLECTEUR ===");
         System.out.println("1. Inscrire un compte électeur (organisateur)");
         System.out.println("2. Se connecter");
-        System.out.println("3. Voter (à venir)");
+        System.out.println("3. Voter");
         System.out.println("4. Supprimer un électeur (organisateur)");
         System.out.println("5. Modifier un électeur (organisateur)");
         System.out.println("6. Inscrire un électeur à un référendum (organisateur)");
