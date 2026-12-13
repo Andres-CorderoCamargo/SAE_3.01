@@ -12,3 +12,7 @@ Thumbs.db
 *.log
 */cp*.txt
 cp*.txt
+
+# Certificats TLS - ne jamais committer
+certs/
+Certs/
