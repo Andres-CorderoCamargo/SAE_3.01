@@ -24,7 +24,7 @@ public class EcranEnvoiClePublique {
             return;
         }
 
-        String id = SaisieScrutateur.demanderIdReferendum();
+        String id = SaisieScrutateur.demanderIdReferendum("ENVOYER CLEFS PUB");
         if (!StockageCles.identifiantValide(id)) {
             System.out.println("[SCRUTATEUR] Identifiant invalide : 5 caractères maximum, lettres et chiffres.");
             return;

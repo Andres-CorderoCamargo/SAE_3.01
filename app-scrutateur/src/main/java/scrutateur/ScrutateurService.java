@@ -1,10 +1,7 @@
 package scrutateur;
 
-import com.g3.vote.proto.ClientMessage;
-import com.g3.vote.proto.LoginRequest;
-import com.g3.vote.proto.LoginResponse;
-import com.g3.vote.proto.AttribuerClePubliqueRequest;
-import com.g3.vote.proto.AttribuerClePubliqueResponse;
+import com.g3.vote.proto.*;
+import crypto.Chiffre;
 
 import java.io.IOException;
 import java.net.Socket;
@@ -84,4 +81,95 @@ public class ScrutateurService {
             return "Erreur réseau";
         }
     }
+
+    public static class Agregat {
+        private final boolean succes;
+        private final String message;
+        private final Chiffre chiffre;
+        private final long nbVotants;
+
+        private Agregat(boolean succes, String message, Chiffre chiffre, long nbVotants) {
+            this.succes = succes;
+            this.message = message;
+            this.chiffre = chiffre;
+            this.nbVotants = nbVotants;
+        }
+
+        static Agregat echec(String message) {
+            return new Agregat(false, message, null, 0);
+        }
+
+        public boolean isSucces() { return succes; }
+        public String getMessage() { return message; }
+        public Chiffre getChiffre() { return chiffre; }
+        public long getNbVotants() { return nbVotants; }
+    }
+
+    public static Agregat recupererAgregat(Socket socket, String idReferendum) {
+        try {
+            RecupererAgregatRequest request = RecupererAgregatRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setRecupererAgregatRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            RecupererAgregatResponse response =
+                    RecupererAgregatResponse.parseDelimitedFrom(socket.getInputStream());
+
+            if (response == null) {
+                return Agregat.echec("Réponse vide du serveur");
+            }
+            if (!response.getSuccess()) {
+                return Agregat.echec(response.getMessage());
+            }
+            Chiffre chiffre = Chiffre.depuisOctets(
+                    response.getAgregatU().toByteArray(),
+                    response.getAgregatV().toByteArray());
+            return new Agregat(true, response.getMessage(), chiffre, response.getNbVotants());
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return Agregat.echec("Erreur réseau");
+        }
+    }
+
+    /** Envoie le résultat déchiffré ; le serveur le vérifie puis le publie. */
+    public static String publierResultat(Socket socket, String idReferendum,
+                                         long nbOui, long nbNon) {
+        try {
+            PublierResultatRequest request = PublierResultatRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setNbOui(nbOui)
+                    .setNbNon(nbNon)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setPublierResultatRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            PublierResultatResponse response =
+                    PublierResultatResponse.parseDelimitedFrom(socket.getInputStream());
+
+            if (response == null) {
+                return "Réponse vide du serveur";
+            }
+            return response.getMessage();
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return "Erreur réseau";
+        }
+    }
+
+
 }

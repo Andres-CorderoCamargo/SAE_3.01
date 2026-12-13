@@ -14,6 +14,7 @@ public class SaisieScrutateur {
         System.out.println("1. Se connecter");
         System.out.println("2. Générer mes clés");
         System.out.println("3. Envoyer ma clé publique");
+        System.out.println("4. Déchiffrer et publier le résultat");
         System.out.println("0. Quitter");
         System.out.print("Faites votre choix : ");
         try {
@@ -54,9 +55,7 @@ public class SaisieScrutateur {
 
     /** Identifiant du référendum dont on génère les clés. */
     public static String demanderIdReferendum() {
-        System.out.println("\n--- GÉNÉRER MES CLÉS ---");
-        System.out.print("Identifiant du référendum : ");
-        return scanner.nextLine().trim();
+        return demanderIdReferendum("Generer MES CLEFS");
     }
 
     /**
@@ -85,5 +84,19 @@ public class SaisieScrutateur {
             return scanner.nextLine().trim();
         }
         return new String(console.readPassword(invite)).trim();
+    }
+
+
+    public static String demanderIdReferendum(String titre) {
+        System.out.println("\n--- " + titre + " ---");
+        System.out.print("Identifiant du référendum : ");
+        return scanner.nextLine().trim();
+    }
+
+    /** Question oui/non : vrai seulement si on répond « o » ou « oui ». */
+    public static boolean demanderConfirmation(String question) {
+        System.out.print(question);
+        String rep = scanner.nextLine().trim().toLowerCase();
+        return rep.equals("o") || rep.equals("oui");
     }
 }

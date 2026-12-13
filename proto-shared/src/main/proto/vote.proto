@@ -34,26 +34,41 @@ message VoteResponse {
 }
 
 
-message ResultRequest {}
+message ResultRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
+}
 
 message ResultResponse {
   bool election_terminee = 1;
   string resultat = 2;
   string message = 3;
+  int32 nombre_de_oui = 4;
+  int32 nombre_de_non = 5;
 }
 
 
-// Un seul chiffre : l'agregat de tous les bulletins, jamais les bulletins un par un.
-message AggregatedResultToScrutateur {
-  bytes agregat_u = 1;
-  bytes agregat_v = 2;
-  int32 nombre_bulletins = 3; // borne B pour la recherche exhaustive de m
+
+
+message RecupererAgregatRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
 }
 
-message DecryptedResultFromScrutateur {
+message RecupererAgregatResponse {
   bool success = 1;
-  int32 nombre_de_oui = 2;
-  string message = 3;
+  string message = 2;
+  bytes agregat_u = 3;
+  bytes agregat_v = 4;
+  // borne B pour la recherche de m
+  int64 nb_votants = 5;
+}
+
+message PublierResultatRequest {
+  string referendum_id = 1;
+  int64 nb_oui = 2;
+  int64 nb_non = 3;
+  string jeton_session = 4;
 }
 
 
@@ -66,6 +81,12 @@ message RegisterRequest {
   string prenom = 5;
   string jeton_session = 6;
 }
+
+message PublierResultatResponse {
+  bool success = 1;
+  string message = 2;
+}
+
 
 message RegisterResponse {
   bool success = 1;
@@ -86,6 +107,8 @@ message ClientMessage {
     LancerReferendumRequest lancer_referendum_request = 9;
     CloturerReferendumRequest cloturer_referendum_request = 10;
     AttribuerClePubliqueRequest attribuer_cle_request = 11;
+    RecupererAgregatRequest recuperer_agregat_request = 12;
+    PublierResultatRequest publier_resultat_request = 13;
   }
 }
 
