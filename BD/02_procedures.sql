@@ -456,12 +456,15 @@ BEGIN
     END IF;
 
     -- Pas de doublons
+    -- FOR UPDATE : deux envois simultanés passent l'un après l'autre
     SELECT dateVote INTO v_dateVote
     FROM Inscriptions
     WHERE idReferendum = p_idReferendum
-      AND idUtilisateur = p_idElecteur;
+      AND idUtilisateur = p_idElecteur
+    FOR UPDATE;
 
     IF v_dateVote IS NOT NULL THEN
+            ROLLBACK;
             p_code := 'DEJA_VOTE';
             RETURN;
     END IF;
@@ -477,11 +480,7 @@ BEGIN
 
     COMMIT;
     p_code := 'OK';
-
-EXCEPTION
-    WHEN OTHERS THEN
-        ROLLBACK;
-        p_code := 'ERREUR';
+    -- Pas de WHEN OTHERS : l'erreur Oracle remonte au serveur Java, qui l'affiche
 END;
 /
 SHOW ERRORS;

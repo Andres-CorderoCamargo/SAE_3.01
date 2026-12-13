@@ -400,4 +400,16 @@ public class AuthentificationDAO {
             cx.close();
         }
     }
+
+    /** @return la clé publique du référendum, ou null s'il n'en a pas */
+    public static String obtenirClePublique(String idReferendum) throws SQLException {
+        try (Connection cx = BaseDeDonnees.ouvrir();
+             java.sql.PreparedStatement requete = cx.prepareStatement(
+                     "SELECT clePublique FROM ClesReferendum WHERE idReferendum = ?")) {
+            requete.setString(1, idReferendum);
+            try (java.sql.ResultSet resultat = requete.executeQuery()) {
+                return resultat.next() ? resultat.getString(1) : null;
+            }
+        }
+    }
 }

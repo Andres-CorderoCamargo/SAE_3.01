@@ -1,6 +1,8 @@
 package electeur;
 
+import com.g3.vote.proto.PublicKeyResponse;
 import com.g3.vote.proto.VoteResponse;
+import crypto.Chiffre;
 
 import java.io.IOException;
 import java.net.Socket;
@@ -58,13 +60,25 @@ public class electeur {
                             System.out.println("[CLIENT] Le vote doit être 0 ou 1.");
                             break;
                         }
-                        byte[][] bulletin = BulletinFactice.fabriquer(vote.getVote());
+                        PublicKeyResponse cle =
+                                ElecteurService.demanderClePublique(socket, vote.getReferendumId());
+                        if (!cle.getSuccess()) {
+                            System.out.println("[CLIENT] " + cle.getMessage());
+                            break;
+                        }
+                        Chiffre bulletin;
+                        try {
+                            bulletin = ChiffrementBulletin.chiffrer(vote.getVote(), cle.getPublicKey());
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("[CLIENT] Vote annulé : " + e.getMessage());
+                            break;
+                        }
                         VoteResponse reponseVote = ElecteurService.voter(
                                 socket,
                                 vote.getElecteurId(),
                                 vote.getReferendumId(),
-                                bulletin[0],
-                                bulletin[1]
+                                bulletin.octetsU(),
+                                bulletin.octetsV()
                         );
                         if (reponseVote.getSuccess()) {
                             System.out.println("[CLIENT] " + reponseVote.getMessage());
