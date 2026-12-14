@@ -45,3 +45,96 @@ Sans `SAE_POIVRE_ANCIEN`, changer `SAE_POIVRE` rend toutes les empreintes illisi
 - [Arborescence Java proposée et revue des diagrammes de séquence système](docs/architecture/arborescence-et-dss.md)
 
 Le dépôt contient encore une maquette HTML de connexion. Le cœur demandé par le sujet reste constitué de trois programmes Java : client électeur, urne serveur et scrutateur.
+
+## Lancer le projet
+
+### Prérequis
+
+- Java 21 (`java -version`)
+- Maven 3.8 ou plus (`mvn -v`)
+- Un compte sur la base Oracle de l'IUT
+
+### 1. Compiler
+
+Depuis la racine du dépôt, une fois au début et après chaque `git pull` :
+
+```bash
+mvn -q clean install -DskipTests
+```
+
+Cette commande installe les modules partagés (`proto-shared`, `crypto`, `tls-shared`) dans le dépôt Maven local. Sans elle, les autres modules ne compilent pas.
+
+### 2. Variables d'environnement
+
+À définir **dans chaque terminal** qui lance le serveur ou le scrutateur. Elles ne se transmettent pas d'un terminal à l'autre.
+
+```bash
+export ORACLE_URL="jdbc:oracle:thin:@orainfo.iutmontp.univ-montp2.fr:1521/IUT"
+export ORACLE_USER="votre_login_oracle"
+read -s -p "Mot de passe Oracle : " ORACLE_PASSWORD; export ORACLE_PASSWORD; echo
+export SAE_POIVRE="le_poivre_de_l_equipe"
+```
+
+Le `read -s` évite que le mot de passe reste dans l'historique du shell.
+
+**Le piège à connaître :** le serveur et `OutilComptesEssai` doivent tourner avec **exactement le même** `SAE_POIVRE`. S'ils diffèrent, les connexions échouent avec le bon mot de passe, sans message explicite. Cela nous a coûté une demi-heure le matin d'une démonstration.
+
+### 3. Certificats TLS
+
+Les échanges entre les applications et l'urne passent par TLS. Chaque machine génère son propre certificat de développement, une seule fois :
+
+```bash
+bash certs/Generer_Certs.sh
+```
+
+Le script demande un mot de passe de keystore et produit `serveur.p12`, `serveur.crt`, `client-truststore.p12` et `tls.properties` dans `certs/`. **Ces fichiers ne doivent jamais être commités** : ils contiennent la clé privée du serveur et le mot de passe en clair. Le `.gitignore` les exclut, mais vérifiez avec `git status` après la première génération.
+
+Si le TLS pose problème, on repasse en sockets simples sans recompiler :
+
+```bash
+export SAE_TLS=false
+```
+
+Le client affiche alors un avertissement, puisque le mot de passe circule en clair. À n'utiliser qu'en dépannage.
+
+### 4. Lancer les trois applications
+
+Un terminal par application.
+
+```bash
+# L'urne (le serveur) — à lancer en premier
+mvn -q -pl app-systeme exec:java -Dexec.mainClass=systeme.systeme
+
+# L'électeur, en console
+mvn -q -pl app-electeur exec:java -Dexec.mainClass=electeur.electeur
+
+# L'électeur, en interface graphique
+mvn -pl app-electeur javafx:run
+
+# Le scrutateur
+mvn -q -pl app-scrutateur exec:java -Dexec.mainClass=scrutateur.scrutateur
+```
+
+L'application électeur en console sert aussi à l'organisateur : les options 1, 4, 5, 6, 7 et 8 sont réservées à ce rôle et refusées aux autres.
+
+### 5. Comptes d'essai
+
+```bash
+mvn -q -pl app-systeme exec:java \
+    -Dexec.mainClass=systeme.persistance.tests.OutilComptesEssai \
+    -Dexec.classpathScope=test
+```
+
+L'outil est dans les sources de test, d'où l'option `classpathScope`. Il remet les comptes de démonstration à un mot de passe connu, en utilisant le `SAE_POIVRE` du terminal courant.
+
+### Dérouler un référendum complet
+
+L'ordre compte : `lancerReferendum` refuse un scrutin qui n'a pas de clé publique.
+
+1. **Scrutateur** — se connecter, générer les clés pour le référendum, envoyer la clé publique. La clé privée reste sur la machine, chiffrée par une phrase de passe, dans `~/.sae-scrutateur/cles/`. Sans cette phrase, le dépouillement est impossible.
+2. **Organisateur** — inscrire les électeurs au référendum, puis le lancer.
+3. **Électeurs** — se connecter et voter. Le bulletin est chiffré sur le poste de l'électeur : le serveur ne voit jamais le choix.
+4. **Organisateur** — clôturer. Le serveur agrège les bulletins en un seul chiffré.
+5. **Scrutateur** — déchiffrer le total et publier le résultat.
+
+La création d'un référendum passe encore par SQL (procédure `creerReferendum`) : elle n'est pas encore accessible depuis l'application.
