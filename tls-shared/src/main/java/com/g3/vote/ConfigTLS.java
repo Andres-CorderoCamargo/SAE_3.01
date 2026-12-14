@@ -22,6 +22,8 @@ import java.util.Properties;
  */
 public final class ConfigTLS {
 
+    public static final boolean TLS_ACTIF = false;
+
     private static final String[] PROTOCOLES = {"TLSv1.3", "TLSv1.2"};
 
     private ConfigTLS() {
