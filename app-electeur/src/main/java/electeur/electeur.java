@@ -6,6 +6,8 @@ import crypto.Chiffre;
 
 import java.io.IOException;
 import java.net.Socket;
+import client.reseaux.ClientTLS;
+import com.g3.vote.ConfigTLS;
 
 public class electeur {
 
@@ -13,9 +15,17 @@ public class electeur {
         String serveurHost = "127.0.0.1";
         int serveurPort = 8080;
 
+
+        boolean tls = ConfigTLS.TLS_ACTIF;
+        if (!tls) {
+            System.out.println("[CLIENT] ATTENTION : TLS désactivé, "
+                    + "le mot de passe circule en clair.");
+        }
+
         System.out.println("[CLIENT] Connexion en cours vers le serveur de vote...");
 
-        try (Socket socket = new Socket(serveurHost, serveurPort)) {
+        try (Socket socket = tls ? ClientTLS.connecter(serveurHost, serveurPort)
+                : new Socket(serveurHost, serveurPort)) {
             System.out.println("[CLIENT] Connecté avec succès au serveur !");
 
             boolean continuer = true;

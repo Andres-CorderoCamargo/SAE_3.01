@@ -2,6 +2,8 @@ package scrutateur;
 
 import java.io.IOException;
 import java.net.Socket;
+import client.reseaux.ClientTLS;
+import com.g3.vote.ConfigTLS;
 
 public class scrutateur {
 
@@ -11,7 +13,14 @@ public class scrutateur {
 
         System.out.println("[SCRUTATEUR] Connexion au serveur de vote...");
 
-        try (Socket socket = new Socket(serveurHost, serveurPort)) {
+        boolean tls = ConfigTLS.TLS_ACTIF;
+        if (!tls) {
+            System.out.println("[SCRUTATEUR] ATTENTION : TLS désactivé, "
+                    + "le mot de passe circule en clair.");
+        }
+
+        try (Socket socket = tls ? ClientTLS.connecter(serveurHost, serveurPort)
+                : new Socket(serveurHost, serveurPort)) {
             System.out.println("[SCRUTATEUR] Connecté au serveur.");
 
             boolean continuer = true;

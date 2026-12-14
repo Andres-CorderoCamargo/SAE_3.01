@@ -4,6 +4,7 @@ import com.g3.vote.proto.*;
 import systeme.persistance.AuthentificationDAO;
 import systeme.persistance.VoteDAO;
 import systeme.persistance.PublicationDAO;
+import systeme.reseaux.ServeurTLS;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -16,7 +17,7 @@ public class systeme {
 
     private static final ConcurrentHashMap<String, InfosStockageElecteur> baseElecteursTemporaire = new ConcurrentHashMap<>();
 
-    // Pour retenir qui est connecté : jeton -> utilisateur. Vidé quand le serveur redémarre.
+    // Pour retenir qui est connecté : jeton -> utilisateur. et vide quand le serveur redémarre.
     private static final ConcurrentHashMap<String, Connecte> sessions = new ConcurrentHashMap<>();
 
     public static class Connecte {
@@ -43,7 +44,7 @@ public class systeme {
         int port = 8080;
         System.out.println("[SERVEUR] Démarrage de l'urne sur le port " + port + "...");
 
-        try (ServerSocket serverSocket = new ServerSocket(port)) {
+        try (ServerSocket serverSocket = ServeurTLS.ouvrir(port)) {
 
             while (true) {
                 // Attente d'un nouvel électeur
@@ -94,10 +95,10 @@ public class systeme {
 
                     } else if (clientMsg.hasUpdateElecteurRequest()) {
                         traiterModification(clientMsg.getUpdateElecteurRequest(), s);
-                        
+
                     } else if (clientMsg.hasInscrireElecteurRequest()) {
                         traiterInscriptionReferendum(clientMsg.getInscrireElecteurRequest(), s);
-                    
+
                     } else if (clientMsg.hasLancerReferendumRequest()) {
                         traiterLancement(clientMsg.getLancerReferendumRequest(), s);
 

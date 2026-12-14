@@ -5,6 +5,8 @@ import com.g3.vote.proto.VoteResponse;
 import crypto.Chiffre;
 import electeur.ChiffrementBulletin;
 import electeur.ElecteurService;
+import client.reseaux.ClientTLS;
+import com.g3.vote.ConfigTLS;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
@@ -42,7 +44,9 @@ public class ControleurFenetre {
         cbChoix.getItems().add("Non");
 
         try {
-            socket = new Socket(HOTE, PORT);
+            socket = ConfigTLS.TLS_ACTIF
+                    ? ClientTLS.connecter(HOTE, PORT)
+                    : new Socket(HOTE, PORT);
             labServeur.setText("Serveur : connecte a " + HOTE + ":" + PORT);
         } catch (IOException e) {
             labServeur.setText("Serveur : injoignable (est-il demarre ?)");
