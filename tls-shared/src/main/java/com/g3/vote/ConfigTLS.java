@@ -22,7 +22,7 @@ import java.util.Properties;
  */
 public final class ConfigTLS {
 
-    public static final boolean TLS_ACTIF = true;
+    public static final boolean TLS_ACTIF = !"false".equals(System.getenv("SAE_TLS"));
 
     private static final String[] PROTOCOLES = {"TLSv1.3", "TLSv1.2"};
 

@@ -17,7 +17,7 @@ public class Main extends Application {
         FXMLLoader fxmlLoader = new FXMLLoader(Main.class.getResource("FenetreElecteur.fxml"));
         Scene scene = new Scene(fxmlLoader.load());
         controleurFenetre = fxmlLoader.getController();
-        stage.setTitle("Vote electronique - electeur");
+        stage.setTitle("Vote electronique");
         stage.setScene(scene);
         stage.show();
     }
