@@ -2,6 +2,8 @@ package systeme;
 
 import com.g3.vote.proto.*;
 import systeme.persistance.AuthentificationDAO;
+import systeme.persistance.VoteDAO;
+import systeme.persistance.PublicationDAO;
 import systeme.reseaux.ServeurTLS;
 
 import java.io.IOException;
@@ -21,6 +23,20 @@ public class systeme {
     public static class Connecte {
         public String idUtilisateur;
         public String role;
+    }
+
+    /** Message unique de refus : on ne dit pas si c'est le jeton ou le rôle qui ne va pas. */
+    private static final String REFUS = "Action réservée à l'organisateur. Connectez-vous d'abord.";
+
+    /**
+     * Dit si le jeton correspond a une session ouverte par un ORGANISATEUR.
+     */
+    private static boolean estOrganisateur(String jeton) {
+        if (jeton == null || jeton.isEmpty()) {
+            return false;
+        }
+        Connecte c = sessions.get(jeton);
+        return c != null && c.role.equals("ORGANISATEUR");
     }
 
     public static void main(String[] args) {
@@ -80,6 +96,21 @@ public class systeme {
                     } else if (clientMsg.hasUpdateElecteurRequest()) {
                         traiterModification(clientMsg.getUpdateElecteurRequest(), s);
 
+                    } else if (clientMsg.hasInscrireElecteurRequest()) {
+                        traiterInscriptionReferendum(clientMsg.getInscrireElecteurRequest(), s);
+
+                    } else if (clientMsg.hasLancerReferendumRequest()) {
+                        traiterLancement(clientMsg.getLancerReferendumRequest(), s);
+
+                                      } else if (clientMsg.hasCloturerReferendumRequest()) {
+                        traiterCloture(clientMsg.getCloturerReferendumRequest(), s);
+
+                    } else if (clientMsg.hasAttribuerCleRequest()) {
+                        traiterAttributionCle(clientMsg.getAttribuerCleRequest(), s);
+                    }else if (clientMsg.hasRecupererAgregatRequest()) {
+                        traiterAgregat(clientMsg.getRecupererAgregatRequest(), s);
+                    }else if (clientMsg.hasPublierResultatRequest()) {
+                        traiterPublication(clientMsg.getPublierResultatRequest(), s);
                     } else {
                         System.out.println("[SERVEUR] Type de message inconnu ou non géré.");
                     }
@@ -131,6 +162,10 @@ public class systeme {
             } catch (SQLException e) {
                 message = "Erreur base de données";
                 System.err.println("[SERVEUR] " + e.getMessage());
+            } catch (IllegalStateException e) {
+                // Poivre SAE_POIVRE non configuré : erreur du serveur, pas du client.
+                message = "Erreur interne du serveur, réessayez plus tard.";
+                System.err.println("[SERVEUR] Vérification impossible : " + e.getMessage());
             }
         }
 
@@ -158,8 +193,12 @@ public class systeme {
         boolean success;
         String message;
 
-        // Vérifications de base
-        if (electeurId.isEmpty() || login.isEmpty() || mdpClair.isEmpty()
+        if (!estOrganisateur(request.getJetonSession())) {
+            success = false;
+            message = REFUS;
+            System.out.println("[SERVEUR] Inscription refusée : pas organisateur");
+
+        } else if (electeurId.isEmpty() || login.isEmpty() || mdpClair.isEmpty()
                 || nom.isEmpty() || prenom.isEmpty()) {
             success = false;
             message = "Échec : tous les champs sont obligatoires.";
@@ -181,6 +220,11 @@ public class systeme {
                 success = false;
                 message = "Erreur base de données";
                 System.err.println("[SERVEUR] " + e.getMessage());
+            } catch (IllegalStateException e) {
+                // Poivre SAE_POIVRE non configuré : erreur du serveur, pas du client.
+                success = false;
+                message = "Erreur interne du serveur, réessayez plus tard.";
+                System.err.println("[SERVEUR] Hachage impossible : " + e.getMessage());
             }
         }
 
@@ -196,15 +240,40 @@ public class systeme {
     }
 
     private static void traiterVote(VoteRequest request, Socket socket) throws IOException {
-        System.out.println("[SERVEUR] Réception d'un bulletin de vote pour l'électeur : " + request.getElecteurId());
+        VoteResponse response;
+        Connecte c = sessions.get(request.getJetonSession());
 
-        // TODO: Ajouter la logique de traitement et de réponse du vote
+        if (c == null || !"ELECTEUR".equals(c.role)) {
+            response = VoteResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Connectez-vous en tant qu'électeur pour voter.")
+                    .build();
+        } else {
+            // L'identité vient de la session, jamais de ce que le client déclare
+            VoteRequest sure = request.toBuilder().setElecteurId(c.idUtilisateur).build();
+            response = new VoteTraitement(VoteDAO::enregistrer).traiter(sure);
+        }
+
+        System.out.println("[SERVEUR] Réponse au vote : " + response.getMessage());
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
     }
 
     private static void traiterPublicKey(PublicKeyRequest request, Socket socket) throws IOException {
-        System.out.println("[SERVEUR] Demande de clé publique reçue.");
-
-        // TODO: Envoyer la PublicKeyResponse
+        PublicKeyResponse.Builder response = PublicKeyResponse.newBuilder();
+        try {
+            String cle = AuthentificationDAO.obtenirClePublique(request.getReferendumId().trim());
+            if (cle == null) {
+                response.setMessage("Aucune clé publique pour ce référendum.");
+            } else {
+                response.setSuccess(true).setPublicKey(cle);
+            }
+        } catch (SQLException e) {
+            response.setMessage("Erreur base de données");
+            System.err.println("[SERVEUR] " + e.getMessage());
+        }
+        response.build().writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
     }
 
     private static void traiterSuppression(DeleteElecteurRequest request, Socket socket) throws IOException {
@@ -213,14 +282,20 @@ public class systeme {
         boolean success;
         String message;
 
-        try {
-            // TODO: vérifier ici que l'utilisateur connecté est ORGANISATEUR
-            message = AuthentificationDAO.supprimerElecteur(electeurId);
-            success = message.equals("OK");
-        } catch (SQLException e) {
+        if (!estOrganisateur(request.getJetonSession())) {
             success = false;
-            message = "Erreur base de données";
-            System.err.println("[SERVEUR] " + e.getMessage());
+            message = REFUS;
+            System.out.println("[SERVEUR] Suppression refusée : pas organisateur");
+
+        } else {
+            try {
+                message = AuthentificationDAO.supprimerElecteur(electeurId);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
         }
 
         DeleteElecteurResponse response = DeleteElecteurResponse.newBuilder()
@@ -247,12 +322,16 @@ public class systeme {
         boolean success;
         String message;
 
-        if (electeurId.isEmpty() || login.isEmpty() || nom.isEmpty() || prenom.isEmpty()) {
+        if (!estOrganisateur(request.getJetonSession())) {
+            success = false;
+            message = REFUS;
+            System.out.println("[SERVEUR] Modification refusée : pas organisateur");
+
+        } else if (electeurId.isEmpty() || login.isEmpty() || nom.isEmpty() || prenom.isEmpty()) {
             success = false;
             message = "Échec : tous les champs sont obligatoires.";
         } else {
             try {
-                // TODO: vérifier ici que l'utilisateur connecté est ORGANISATEUR
                 message = AuthentificationDAO.modifierElecteur(electeurId, login, nom, prenom);
                 success = message.equals("OK");
 
@@ -272,6 +351,195 @@ public class systeme {
                 .setMessage(message)
                 .build();
 
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+        private static void traiterInscriptionReferendum(InscrireElecteurRequest request, Socket socket) throws IOException {
+        System.out.println("[SERVEUR] Inscription de " + request.getElecteurId()
+                + " au référendum " + request.getReferendumId());
+
+        String idReferendum = request.getReferendumId().trim();
+        String idElecteur = request.getElecteurId().trim();
+
+        boolean success;
+        String message;
+
+        if (!estOrganisateur(request.getJetonSession())) {
+            success = false;
+            message = REFUS;
+            System.out.println("[SERVEUR] Inscription refusée : pas organisateur");
+
+        } else if (idReferendum.isEmpty() || idElecteur.isEmpty()) {
+            success = false;
+            message = "Échec : tous les champs sont obligatoires.";
+        } else {
+            try {
+                message = AuthentificationDAO.inscrireElecteurReferendum(idReferendum, idElecteur);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
+        }
+
+        InscrireElecteurResponse response = InscrireElecteurResponse.newBuilder()
+                .setSuccess(success)
+                .setMessage(message)
+                .build();
+
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+        private static void traiterLancement(LancerReferendumRequest request, Socket socket) throws IOException {
+        System.out.println("[SERVEUR] Lancement demandé pour : " + request.getReferendumId());
+
+        String idReferendum = request.getReferendumId().trim();
+        boolean success;
+        String message;
+
+        if (!estOrganisateur(request.getJetonSession())) {
+            success = false;
+            message = REFUS;
+            System.out.println("[SERVEUR] Lancement refusé : pas organisateur");
+
+        } else if (idReferendum.isEmpty()) {
+            success = false;
+            message = "Échec : identifiant du référendum obligatoire.";
+        } else {
+            try {
+                message = AuthentificationDAO.lancerReferendum(idReferendum);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
+        }
+
+        LancerReferendumResponse response = LancerReferendumResponse.newBuilder()
+                .setSuccess(success)
+                .setMessage(message)
+                .build();
+
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+
+    private static void traiterCloture(CloturerReferendumRequest request, Socket socket) throws IOException {
+        System.out.println("[SERVEUR] Clôture demandée pour : " + request.getReferendumId());
+
+        String idReferendum = request.getReferendumId().trim();
+        boolean success;
+        String message;
+
+        if (!estOrganisateur(request.getJetonSession())) {
+            success = false;
+            message = REFUS;
+            System.out.println("[SERVEUR] Clôture refusée : pas organisateur");
+
+        } else if (idReferendum.isEmpty()) {
+            success = false;
+            message = "Échec : identifiant du référendum obligatoire.";
+        } else {
+            try {
+                message = AuthentificationDAO.cloturerReferendum(idReferendum);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
+
+            // Clôture réussie : on agrège tous les bulletins en un seul total chiffré
+            if (success) {
+                try {
+                    message = Depouillement.agregerALaCloture(idReferendum);
+                } catch (SQLException e) {
+                    message = "Referendum cloture, mais agregation impossible";
+                    System.err.println("[SERVEUR] Agrégation : " + e.getMessage());
+                }
+                System.out.println("[SERVEUR] " + message);
+            }
+        }
+
+        CloturerReferendumResponse response = CloturerReferendumResponse.newBuilder()
+                .setSuccess(success)
+                .setMessage(message)
+                .build();
+
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+    private static void traiterAttributionCle(AttribuerClePubliqueRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Dépôt de clé publique pour : " + request.getReferendumId());
+
+        String idReferendum = request.getReferendumId().trim();
+        String clePublique = request.getClePublique().trim();
+
+        boolean success;
+        String message;
+
+        Connecte connecte = sessions.get(request.getJetonSession());
+
+        if (connecte == null || !connecte.role.equals("SCRUTATEUR")) {
+            success = false;
+            message = "Action réservée au scrutateur. Connectez-vous d'abord.";
+            System.out.println("[SERVEUR] Dépôt de clé refusé : pas scrutateur");
+
+        } else if (idReferendum.isEmpty() || clePublique.isEmpty()) {
+            success = false;
+            message = "Échec : tous les champs sont obligatoires.";
+        } else {
+            try {
+                // L'identifiant vient de la session, jamais de la requête :
+                // un client ne peut pas deposer une cle au nom d'un autre.
+                message = AuthentificationDAO.attribuerClePublique(
+                        idReferendum, connecte.idUtilisateur, clePublique);
+                success = message.equals("OK");
+            } catch (SQLException e) {
+                success = false;
+                message = "Erreur base de données";
+                System.err.println("[SERVEUR] " + e.getMessage());
+            }
+        }
+
+        AttribuerClePubliqueResponse response = AttribuerClePubliqueResponse.newBuilder()
+                .setSuccess(success)
+                .setMessage(message)
+                .build();
+
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+
+
+    private static String idScrutateur(String jeton) {
+        Connecte c = sessions.get(jeton);
+        return c != null && c.role.equals("SCRUTATEUR") ? c.idUtilisateur : null;
+    }
+
+    private static void traiterAgregat(RecupererAgregatRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Agrégat demandé pour : " + request.getReferendumId());
+
+        RecupererAgregatResponse response = new DepouillementTraitement(new PublicationDAO())
+                .agregat(request, idScrutateur(request.getJetonSession()));
+
+        System.out.println("[SERVEUR] Réponse : " + response.getMessage());
+        response.writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+    }
+
+    private static void traiterPublication(PublierResultatRequest request, Socket socket)
+            throws IOException {
+        System.out.println("[SERVEUR] Publication demandée pour : " + request.getReferendumId());
+
+        PublierResultatResponse response = new DepouillementTraitement(new PublicationDAO())
+                .publier(request, idScrutateur(request.getJetonSession()));
+
+        System.out.println("[SERVEUR] Réponse : " + response.getMessage());
         response.writeDelimitedTo(socket.getOutputStream());
         socket.getOutputStream().flush();
     }

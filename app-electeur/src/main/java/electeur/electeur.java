@@ -1,5 +1,9 @@
 package electeur;
 
+import com.g3.vote.proto.PublicKeyResponse;
+import com.g3.vote.proto.VoteResponse;
+import crypto.Chiffre;
+
 import java.io.IOException;
 import java.net.Socket;
 import client.reseaux.ClientTLS;
@@ -61,8 +65,38 @@ public class electeur {
                         break;
 
                     case 3:
-                        // Vote
-                        System.out.println("[INFO] La fonctionnalité de vote est à implémenter dans ElecteurService.");
+                        SaisieElecteur.InfosVote vote = SaisieElecteur.demanderInformationsVote();
+                        if (vote.getVote() != 0 && vote.getVote() != 1) {
+                            System.out.println("[CLIENT] Le vote doit être 0 ou 1.");
+                            break;
+                        }
+                        PublicKeyResponse cle =
+                                ElecteurService.demanderClePublique(socket, vote.getReferendumId());
+                        if (!cle.getSuccess()) {
+                            System.out.println("[CLIENT] " + cle.getMessage());
+                            break;
+                        }
+                        Chiffre bulletin;
+                        try {
+                            bulletin = ChiffrementBulletin.chiffrer(vote.getVote(), cle.getPublicKey());
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("[CLIENT] Vote annulé : " + e.getMessage());
+                            break;
+                        }
+                        VoteResponse reponseVote = ElecteurService.voter(
+                                socket,
+                                vote.getElecteurId(),
+                                vote.getReferendumId(),
+                                bulletin.octetsU(),
+                                bulletin.octetsV()
+                        );
+                        if (reponseVote.getSuccess()) {
+                            System.out.println("[CLIENT] " + reponseVote.getMessage());
+                        } else if (reponseVote.getIsLate()) {
+                            System.out.println("[CLIENT] Trop tard : " + reponseVote.getMessage());
+                        } else {
+                            System.out.println("[CLIENT] Vote refusé : " + reponseVote.getMessage());
+                        }
                         break;
 
                     case 4:
@@ -87,6 +121,27 @@ public class electeur {
                                 modif.getPrenom()
                         );
                         System.out.println("[CLIENT] " + resultatModif);
+                        break;
+                    case 6:
+                        SaisieElecteur.InfosInscriptionReferendum inscr =
+                                SaisieElecteur.demanderInformationsInscriptionReferendum();
+                        String resultatInscr = ElecteurService.inscrireElecteurReferendum(
+                                socket,
+                                inscr.getIdReferendum(),
+                                inscr.getIdElecteur()
+                        );
+                        System.out.println("[CLIENT] " + resultatInscr);
+                        break;
+                    case 7:
+                        String idLancer = SaisieElecteur.demanderIdReferendum("LANCEMENT D'UN RÉFÉRENDUM");
+                        System.out.println("[CLIENT] "
+                                + ElecteurService.lancerReferendum(socket, idLancer));
+                        break;
+
+                    case 8:
+                        String idCloturer = SaisieElecteur.demanderIdReferendum("CLÔTURE D'UN RÉFÉRENDUM");
+                        System.out.println("[CLIENT] "
+                                + ElecteurService.cloturerReferendum(socket, idCloturer));
                         break;
 
                     case 0:

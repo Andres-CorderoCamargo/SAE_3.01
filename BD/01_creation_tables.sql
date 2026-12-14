@@ -2,10 +2,14 @@
 -- Creation des tables sous Oracle (iSQL*Plus)
 
 
+DROP TABLE TotauxChiffres CASCADE CONSTRAINT;
+DROP TABLE Bulletins CASCADE CONSTRAINT;
+DROP TABLE ClesReferendum CASCADE CONSTRAINT;
 DROP TABLE Inscriptions CASCADE CONSTRAINT;
 DROP TABLE Referendums CASCADE CONSTRAINT;
 DROP TABLE Electeurs CASCADE CONSTRAINT;
 DROP TABLE Utilisateurs CASCADE CONSTRAINT;
+DROP SEQUENCE seqBulletin;
 
 
 -- ---------------------------------------------------------------------
@@ -75,3 +79,42 @@ CONSTRAINT fk_Inscriptions_idReferendum
     FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum),
 CONSTRAINT fk_Inscriptions_idUtilisateur
     FOREIGN KEY (idUtilisateur) REFERENCES Electeurs(idUtilisateur));
+
+
+
+CREATE TABLE ClesReferendum
+(idReferendum VARCHAR(5),
+ idScrutateur VARCHAR(5) NOT NULL,
+ clePublique VARCHAR(4000) NOT NULL,
+CONSTRAINT pk_ClesReferendum PRIMARY KEY (idReferendum),
+CONSTRAINT fk_ClesReferendum_idReferendum
+    FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum),
+CONSTRAINT fk_ClesReferendum_idScrutateur
+    FOREIGN KEY (idScrutateur) REFERENCES Utilisateurs(idUtilisateur));
+-- ---------------------------------------------------------------------
+-- Bulletins : les bulletins chiffres recus par l'urne.
+-- ---------------------------------------------------------------------
+
+CREATE SEQUENCE seqBulletin START WITH 1 INCREMENT BY 1;
+
+CREATE TABLE Bulletins
+(idBulletin NUMBER,
+ idReferendum VARCHAR(5) NOT NULL,
+ bulletinU RAW(2000) NOT NULL,
+ bulletinV RAW(2000) NOT NULL,
+ CONSTRAINT pk_Bulletins PRIMARY KEY (idBulletin),
+ CONSTRAINT fk_Bulletins_idReferendum FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum));
+
+-- ---------------------------------------------------------------------
+-- TotauxChiffres : a la cloture, tous les bulletins d'un referendum sont
+-- multiplies entre eux (propriete homomorphe d'ElGamal). On range ici le
+-- seul chiffre obtenu, celui du total, que le scrutateur dechiffrera.
+-- nbBulletins sert de borne pour le dechiffrement.
+-- ---------------------------------------------------------------------
+CREATE TABLE TotauxChiffres
+(idReferendum VARCHAR(5),
+ totalU RAW(2000) NOT NULL,
+ totalV RAW(2000) NOT NULL,
+ nbBulletins NUMBER NOT NULL,
+ CONSTRAINT pk_TotauxChiffres PRIMARY KEY (idReferendum),
+ CONSTRAINT fk_TotauxChiffres_idReferendum FOREIGN KEY (idReferendum) REFERENCES Referendums(idReferendum));

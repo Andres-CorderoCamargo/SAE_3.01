@@ -1,4 +1,5 @@
 package electeur;
+
 import com.g3.vote.proto.*;
 import com.google.protobuf.ByteString;
 
@@ -27,9 +28,7 @@ public class ElecteurService {
      */
     public static boolean inscrireElecteur(Socket socket, String electeurId, String login, String mdpClair,String nom,String prenom) {
         try {
-
             byte[] mdpOctets  = preparerMotDePasse(mdpClair);
-
 
             RegisterRequest registerRequest = RegisterRequest.newBuilder()
                     .setElecteurId(electeurId)
@@ -37,12 +36,11 @@ public class ElecteurService {
                     .setPasswordChiffre(ByteString.copyFrom(mdpOctets))
                     .setNom(nom)
                     .setPrenom(prenom)
+                    .setJetonSession(jetonSession)
                     .build();
-
             ClientMessage clientMsg = ClientMessage.newBuilder()
                     .setRegisterRequest(registerRequest)
                     .build();
-
             clientMsg.writeDelimitedTo(socket.getOutputStream());
             socket.getOutputStream().flush();
 
@@ -66,11 +64,6 @@ public class ElecteurService {
 
     /**
      * Envoie un login et un mot de passe au serveur et recupere la reponse.
-     *
-     * @param socket     la socket connectee au serveur
-     * @param login      le login saisi
-     * @param motDePasse le mot de passe saisi, en clair
-     * @return le message a afficher a l'utilisateur
      */
     public static String seConnecter(Socket socket, String login, String motDePasse) {
         try {
@@ -114,6 +107,7 @@ public class ElecteurService {
         try {
             DeleteElecteurRequest request = DeleteElecteurRequest.newBuilder()
                     .setElecteurId(electeurId)
+                    .setJetonSession(jetonSession)
                     .build();
 
             ClientMessage clientMsg = ClientMessage.newBuilder()
@@ -142,6 +136,7 @@ public class ElecteurService {
                     .setLogin(login)
                     .setNom(nom)
                     .setPrenom(prenom)
+                    .setJetonSession(jetonSession)
                     .build();
 
             ClientMessage clientMsg = ClientMessage.newBuilder()
@@ -159,6 +154,137 @@ public class ElecteurService {
         } catch (IOException e) {
             System.err.println("Erreur réseau/flux : " + e.getMessage());
             return "Erreur réseau";
+        }
+    }
+
+    public static String inscrireElecteurReferendum(Socket socket, String idReferendum, String idElecteur) {
+        try {
+            InscrireElecteurRequest request = InscrireElecteurRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setElecteurId(idElecteur)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setInscrireElecteurRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            InscrireElecteurResponse response =
+                    InscrireElecteurResponse.parseDelimitedFrom(socket.getInputStream());
+
+            return (response != null) ? response.getMessage() : "Réponse vide du serveur";
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return "Erreur réseau";
+        }
+    }
+
+    public static String lancerReferendum(Socket socket, String idReferendum) {
+        try {
+            LancerReferendumRequest request = LancerReferendumRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setLancerReferendumRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            LancerReferendumResponse response =
+                    LancerReferendumResponse.parseDelimitedFrom(socket.getInputStream());
+
+            return (response != null) ? response.getMessage() : "Réponse vide du serveur";
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return "Erreur réseau";
+        }
+    }
+
+    public static String cloturerReferendum(Socket socket, String idReferendum) {
+        try {
+            CloturerReferendumRequest request = CloturerReferendumRequest.newBuilder()
+                    .setReferendumId(idReferendum)
+                    .setJetonSession(jetonSession)
+                    .build();
+
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setCloturerReferendumRequest(request)
+                    .build();
+
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            CloturerReferendumResponse response =
+                    CloturerReferendumResponse.parseDelimitedFrom(socket.getInputStream());
+
+            return (response != null) ? response.getMessage() : "Réponse vide du serveur";
+
+        } catch (IOException e) {
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return "Erreur réseau";
+        }
+    }
+    public static PublicKeyResponse demanderClePublique(Socket socket, String referendumId)
+            throws IOException {
+        ClientMessage.newBuilder()
+                .setPublicKeyRequest(PublicKeyRequest.newBuilder().setReferendumId(referendumId))
+                .build()
+                .writeDelimitedTo(socket.getOutputStream());
+        socket.getOutputStream().flush();
+
+        PublicKeyResponse response = PublicKeyResponse.parseDelimitedFrom(socket.getInputStream());
+        if (response == null) {
+            throw new IOException("Réponse vide du serveur");
+        }
+        return response;
+    }
+
+    public static VoteResponse voter(Socket socket, String electeurId, String referendumId,
+                                     byte[] bulletinU, byte[] bulletinV) {
+        try {
+            // Construction de message de vote :
+            VoteRequest request = VoteRequest.newBuilder()
+                    .setElecteurId(electeurId)
+                    .setReferendumId(referendumId)
+                    .setJetonSession(jetonSession)
+                    .setBulletinU(ByteString.copyFrom(bulletinU))
+                    .setBulletinV(ByteString.copyFrom(bulletinV))
+                    .build();
+
+            // Puis vote placé dans ClientMesage
+            ClientMessage clientMsg = ClientMessage.newBuilder()
+                    .setVoteRequest(request)
+                    .build();
+
+            // Envoie socket
+            clientMsg.writeDelimitedTo(socket.getOutputStream());
+            socket.getOutputStream().flush();
+
+            VoteResponse response = VoteResponse.parseDelimitedFrom(socket.getInputStream());
+
+            if (response == null) {
+                return VoteResponse.newBuilder()
+                        .setSuccess(false)
+                        .setMessage("Réponse vide du serveur")
+                        .build();
+            }
+            return response;
+
+        } catch (IOException e) {
+            // Si jamais un erreur, le système renvoie une réponse locale..
+            System.err.println("Erreur réseau/flux : " + e.getMessage());
+            return VoteResponse.newBuilder()
+                    .setSuccess(false)
+                    .setMessage("Erreur réseau")
+                    .build();
         }
     }
 

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox prefHeight="420.0" prefWidth="470.0" spacing="15.0"
+      xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="electeur.ihm.ControleurFenetre">
+    <padding>
+        <Insets bottom="20.0" left="20.0" right="20.0" top="20.0" />
+    </padding>
+    <children>
+
+        <Label style="-fx-font-size: 16px; -fx-font-weight: bold;" text="Vote électronique — électeur" />
+        <Label fx:id="labServeur" text="Serveur : non connecté" />
+
+        <Separator />
+
+        <Label style="-fx-font-weight: bold;" text="1. Connexion" />
+        <HBox spacing="10.0">
+            <children>
+                <VBox prefWidth="130.0" spacing="12.0">
+                    <children>
+                        <Label text="Login" />
+                        <Label text="Mot de passe" />
+                    </children>
+                </VBox>
+                <VBox prefWidth="250.0" spacing="8.0">
+                    <children>
+                        <TextField fx:id="txtLogin" />
+                        <PasswordField fx:id="txtMotDePasse" />
+                    </children>
+                </VBox>
+            </children>
+        </HBox>
+        <HBox alignment="CENTER_RIGHT">
+            <children>
+                <Button fx:id="btConnecter" onAction="#btConnecterClicked" text="Se connecter" />
+            </children>
+        </HBox>
+
+        <Separator />
+
+        <Label style="-fx-font-weight: bold;" text="2. Voter" />
+        <HBox spacing="10.0">
+            <children>
+                <VBox prefWidth="130.0" spacing="12.0">
+                    <children>
+                        <Label text="Référendum" />
+                        <Label text="Mon choix" />
+                    </children>
+                </VBox>
+                <VBox prefWidth="250.0" spacing="8.0">
+                    <children>
+                        <TextField fx:id="txtReferendum" promptText="ex : R2" />
+                        <ComboBox fx:id="cbChoix" prefWidth="150.0" />
+                    </children>
+                </VBox>
+            </children>
+        </HBox>
+        <HBox alignment="CENTER_RIGHT">
+            <children>
+                <Button fx:id="btVoter" onAction="#btVoterClicked" text="Déposer mon bulletin" />
+            </children>
+        </HBox>
+
+        <Separator />
+
+        <Label fx:id="labEtat" text="" wrapText="true" />
+
+    </children>
+</VBox>

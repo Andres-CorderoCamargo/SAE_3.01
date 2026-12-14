@@ -10,6 +10,9 @@ target/
 Thumbs.db
 .DS_Store
 *.log
-certs/*.p12
-certs/*.crt
-certs/tls.properties
+*/cp*.txt
+cp*.txt
+
+# Certificats TLS - ne jamais committer
+certs/
+Certs/

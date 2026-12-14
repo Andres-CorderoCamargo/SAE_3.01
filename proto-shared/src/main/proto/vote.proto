@@ -6,10 +6,14 @@ option java_package = "com.g3.vote.proto";
 option java_multiple_files = true;
 
 
-message PublicKeyRequest {}
+message PublicKeyRequest {
+  string referendum_id = 1;
+}
 
 message PublicKeyResponse {
-  string public_key = 1;
+  string public_key = 1;   // format p:g:h en hexadecimal
+  bool success = 2;
+  string message = 3;
 }
 
 
@@ -20,6 +24,7 @@ message VoteRequest {
   string referendum_id = 3;
   bytes bulletin_u = 4;   // g^r
   bytes bulletin_v = 5;   // h^r * g^vote
+  string jeton_session = 6;
 }
 
 message VoteResponse {
@@ -29,26 +34,41 @@ message VoteResponse {
 }
 
 
-message ResultRequest {}
+message ResultRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
+}
 
 message ResultResponse {
   bool election_terminee = 1;
   string resultat = 2;
   string message = 3;
+  int32 nombre_de_oui = 4;
+  int32 nombre_de_non = 5;
 }
 
 
-// Un seul chiffre : l'agregat de tous les bulletins, jamais les bulletins un par un.
-message AggregatedResultToScrutateur {
-  bytes agregat_u = 1;
-  bytes agregat_v = 2;
-  int32 nombre_bulletins = 3; // borne B pour la recherche exhaustive de m
+
+
+message RecupererAgregatRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
 }
 
-message DecryptedResultFromScrutateur {
+message RecupererAgregatResponse {
   bool success = 1;
-  int32 nombre_de_oui = 2;
-  string message = 3;
+  string message = 2;
+  bytes agregat_u = 3;
+  bytes agregat_v = 4;
+  // borne B pour la recherche de m
+  int64 nb_votants = 5;
+}
+
+message PublierResultatRequest {
+  string referendum_id = 1;
+  int64 nb_oui = 2;
+  int64 nb_non = 3;
+  string jeton_session = 4;
 }
 
 
@@ -59,7 +79,14 @@ message RegisterRequest {
   bytes password_chiffre = 3;
   string nom = 4 ;
   string prenom = 5;
+  string jeton_session = 6;
 }
+
+message PublierResultatResponse {
+  bool success = 1;
+  string message = 2;
+}
+
 
 message RegisterResponse {
   bool success = 1;
@@ -76,12 +103,19 @@ message ClientMessage {
     DeleteElecteurRequest delete_electeur_request = 5;
     UpdateElecteurRequest update_electeur_request = 6;
     LoginRequest login_request = 7;
+    InscrireElecteurRequest inscrire_electeur_request = 8;
+    LancerReferendumRequest lancer_referendum_request = 9;
+    CloturerReferendumRequest cloturer_referendum_request = 10;
+    AttribuerClePubliqueRequest attribuer_cle_request = 11;
+    RecupererAgregatRequest recuperer_agregat_request = 12;
+    PublierResultatRequest publier_resultat_request = 13;
   }
 }
 
 
 message DeleteElecteurRequest {
   string electeur_id = 1;
+  string jeton_session = 2;
 }
 
 message DeleteElecteurResponse {
@@ -94,6 +128,7 @@ message UpdateElecteurRequest {
   string login = 2;
   string nom = 3;
   string prenom = 4;
+  string jeton_session = 5;
 }
 message UpdateElecteurResponse {
   bool success = 1;
@@ -111,4 +146,44 @@ message LoginResponse {
   string jeton_session = 3;
   string role = 4;            // ELECTEUR, ORGANISATEUR ou SCRUTATEUR
   bool doit_changer_mdp = 5;
+}
+message InscrireElecteurRequest {
+  string referendum_id = 1;
+  string electeur_id = 2;
+  string jeton_session = 3;
+}
+
+message InscrireElecteurResponse {
+  bool success = 1;
+  string message = 2;
+}
+message LancerReferendumRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
+}
+
+message LancerReferendumResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message CloturerReferendumRequest {
+  string referendum_id = 1;
+  string jeton_session = 2;
+}
+
+message CloturerReferendumResponse {
+  bool success = 1;
+  string message = 2;
+}
+
+message AttribuerClePubliqueRequest {
+  string referendum_id = 1;
+  string cle_publique = 2;   // format p:g:h en hexadecimal
+  string jeton_session = 3;
+}
+
+message AttribuerClePubliqueResponse {
+  bool success = 1;
+  string message = 2;
 }

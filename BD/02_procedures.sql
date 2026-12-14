@@ -308,3 +308,264 @@ EXCEPTION
 END;
 /
 SHOW ERRORS;
+--------------------------------------------------------------------
+-- Inscrire un electeur a un referendum
+--------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE inscrireElecteurReferendum
+    (p_idReferendum  IN Referendums.idReferendum%TYPE,
+     p_idUtilisateur IN Electeurs.idUtilisateur%TYPE,
+     p_message       OUT VARCHAR) IS
+    v_statut      Referendums.statutReferendum%TYPE;
+    v_nbElecteurs NUMBER;
+BEGIN
+    -- 1. Le referendum existe-t-il ? NO_DATA_FOUND sinon
+    SELECT statutReferendum INTO v_statut
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    -- 2. On n'inscrit personne sur un scrutin deja lance
+    IF v_statut <> 'EN_PREPARATION' THEN
+        p_message := 'Referendum deja lance : inscription impossible';
+        RETURN;
+    END IF;
+
+    -- 3. L'electeur existe-t-il ?
+    SELECT COUNT(*) INTO v_nbElecteurs
+    FROM Electeurs
+    WHERE idUtilisateur = p_idUtilisateur;
+
+    IF v_nbElecteurs = 0 THEN
+        p_message := 'Cet electeur n''existe pas';
+        RETURN;
+    END IF;
+
+    -- 4. Inscription : la cle primaire (idReferendum, idUtilisateur)
+    --    refuse d'elle-meme les doublons
+    INSERT INTO Inscriptions (idReferendum, idUtilisateur)
+    VALUES (p_idReferendum, p_idUtilisateur);
+    COMMIT;
+    p_message := 'OK';
+
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        p_message := 'Ce referendum n''existe pas';
+    WHEN DUP_VAL_ON_INDEX THEN
+        ROLLBACK;
+        p_message := 'Cet electeur est deja inscrit a ce referendum';
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_message := 'Inscription impossible';
+END;
+/
+SHOW ERRORS
+	
+--------------------------------------------------------------------
+-- Attribuer la cle publique d'un scrutateur a un referendum
+--------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE attribuerClePublique
+    (p_idReferendum IN Referendums.idReferendum%TYPE,
+     p_idScrutateur IN Utilisateurs.idUtilisateur%TYPE,
+     p_clePublique  IN ClesReferendum.clePublique%TYPE,
+     p_message      OUT VARCHAR) IS
+    v_statut Referendums.statutReferendum%TYPE;
+    v_role   Utilisateurs.roleUtilisateur%TYPE;
+BEGIN
+    SELECT statutReferendum INTO v_statut
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_statut <> 'EN_PREPARATION' THEN
+        p_message := 'Referendum deja lance : la cle ne peut plus changer';
+        RETURN;
+    END IF;
+
+    SELECT roleUtilisateur INTO v_role
+    FROM Utilisateurs
+    WHERE idUtilisateur = p_idScrutateur;
+
+    IF v_role <> 'SCRUTATEUR' THEN
+        p_message := 'Cet utilisateur n''est pas scrutateur';
+        RETURN;
+    END IF;
+
+    INSERT INTO ClesReferendum (idReferendum, idScrutateur, clePublique)
+    VALUES (p_idReferendum, p_idScrutateur, p_clePublique);
+    COMMIT;
+    p_message := 'OK';
+
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        p_message := 'Ce referendum ou ce scrutateur n''existe pas';
+    WHEN DUP_VAL_ON_INDEX THEN
+        ROLLBACK;
+        p_message := 'Ce referendum a deja une cle publique';
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_message := 'Attribution impossible';
+END;
+/
+
+-- =====================================================================
+-- VOTER
+-- =====================================================================
+-- Enregistre un bulletin chiffre. p_code vaut :
+-- OK, REFERENDUM_INCONNU, REFERENDUM_FERME, NON_INSCRIT, DEJA_VOTE
+
+CREATE OR REPLACE PROCEDURE enregistrerVote (
+    p_idReferendum IN Referendums.idReferendum%TYPE,
+    p_idElecteur   IN Inscriptions.idUtilisateur%TYPE,
+    p_bulletinU    IN RAW,
+    p_bulletinV    IN RAW,
+    p_code         OUT VARCHAR2
+) IS
+    v_nbRef      NUMBER;
+    v_statut     Referendums.statutReferendum%TYPE;
+    v_fermeture  Referendums.dateFermeture%TYPE;
+    v_nbInscrit  NUMBER;
+    v_dateVote   Inscriptions.dateVote%TYPE;
+BEGIN
+    -- Vérification si le référendum existe
+    SELECT COUNT(*) INTO v_nbRef
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_nbRef = 0 THEN
+            p_code := 'REFERENDUM_INCONNU';
+            RETURN;
+    END IF;
+
+    -- Vérifier s'il est ouvert
+    SELECT statutReferendum, dateFermeture INTO v_statut, v_fermeture
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_statut <> 'OUVERT' OR SYSDATE > v_fermeture THEN
+            p_code := 'REFERENDUM_FERME';
+            RETURN;
+    END IF;
+
+    -- Vérifier si l'électeur est inscrit
+    SELECT COUNT(*) INTO v_nbInscrit
+    FROM Inscriptions
+    WHERE idReferendum = p_idReferendum
+      AND idUtilisateur = p_idElecteur;
+
+    IF v_nbInscrit = 0 THEN
+            p_code := 'NON_INSCRIT';
+            RETURN;
+    END IF;
+
+    -- Pas de doublons
+    -- FOR UPDATE : deux envois simultanés passent l'un après l'autre
+    SELECT dateVote INTO v_dateVote
+    FROM Inscriptions
+    WHERE idReferendum = p_idReferendum
+      AND idUtilisateur = p_idElecteur
+    FOR UPDATE;
+
+    IF v_dateVote IS NOT NULL THEN
+            ROLLBACK;
+            p_code := 'DEJA_VOTE';
+            RETURN;
+    END IF;
+
+    -- Tout est bon !
+    INSERT INTO Bulletins (idBulletin, idReferendum, bulletinU, bulletinV)
+    VALUES (seqBulletin.NEXTVAL, p_idReferendum, p_bulletinU, p_bulletinV);
+
+    UPDATE Inscriptions
+    SET dateVote = SYSDATE
+    WHERE idReferendum = p_idReferendum
+      AND idUtilisateur = p_idElecteur;
+
+    COMMIT;
+    p_code := 'OK';
+    -- Pas de WHEN OTHERS : l'erreur Oracle remonte au serveur Java, qui l'affiche
+END;
+/
+SHOW ERRORS;
+
+
+--------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE lancerReferendum
+    (p_idReferendum IN Referendums.idReferendum%TYPE,
+     p_message      OUT VARCHAR) IS
+    v_statut   Referendums.statutReferendum%TYPE;
+    v_nbCles   NUMBER;
+    v_nbInscr  NUMBER;
+BEGIN
+    SELECT statutReferendum INTO v_statut
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_statut <> 'EN_PREPARATION' THEN
+        p_message := 'Ce referendum n''est plus en preparation';
+        RETURN;
+    END IF;
+
+    -- Sans cle publique, aucun bulletin ne peut etre chiffre
+    SELECT COUNT(*) INTO v_nbCles
+    FROM ClesReferendum
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_nbCles = 0 THEN
+        p_message := 'Aucune cle publique : lancement impossible';
+        RETURN;
+    END IF;
+
+    -- Un scrutin sans electeur inscrit n'a pas de sens
+    SELECT COUNT(*) INTO v_nbInscr
+    FROM Inscriptions
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_nbInscr = 0 THEN
+        p_message := 'Aucun electeur inscrit : lancement impossible';
+        RETURN;
+    END IF;
+
+    UPDATE Referendums
+    SET statutReferendum = 'OUVERT'
+    WHERE idReferendum = p_idReferendum;
+    COMMIT;
+    p_message := 'OK';
+
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        p_message := 'Ce referendum n''existe pas';
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_message := 'Lancement impossible';
+END;
+/
+SHOW ERRORS;
+
+--------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE cloturerReferendum
+    (p_idReferendum IN Referendums.idReferendum%TYPE,
+     p_message      OUT VARCHAR) IS
+    v_statut Referendums.statutReferendum%TYPE;
+BEGIN
+    SELECT statutReferendum INTO v_statut
+    FROM Referendums
+    WHERE idReferendum = p_idReferendum;
+
+    IF v_statut <> 'OUVERT' THEN
+        p_message := 'Ce referendum n''est pas ouvert';
+        RETURN;
+    END IF;
+
+    UPDATE Referendums
+    SET statutReferendum = 'CLOTURE'
+    WHERE idReferendum = p_idReferendum;
+    COMMIT;
+    p_message := 'OK';
+
+EXCEPTION
+    WHEN NO_DATA_FOUND THEN
+        p_message := 'Ce referendum n''existe pas';
+    WHEN OTHERS THEN
+        ROLLBACK;
+        p_message := 'Cloture impossible';
+END;
+/
+SHOW ERRORS;
